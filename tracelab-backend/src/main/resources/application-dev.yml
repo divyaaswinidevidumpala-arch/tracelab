@@ -1,0 +1,21 @@
+spring:
+  datasource:
+    url: ${TRACELAB_DB_URL:jdbc:postgresql://localhost:5432/tracelab}
+    username: ${TRACELAB_DB_USERNAME:tracelab}
+    password: ${TRACELAB_DB_PASSWORD:tracelab}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+
+tracelab:
+  jwt:
+    # This fallback is for local development only. Set TRACELAB_JWT_SECRET elsewhere.
+    secret: ${TRACELAB_JWT_SECRET:TraceLab-development-signing-key-only-not-for-production-0123456789}
+    expiration-ms: ${TRACELAB_JWT_EXPIRATION_MS:3600000}
+  cors:
+    allowed-origins: ${TRACELAB_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
