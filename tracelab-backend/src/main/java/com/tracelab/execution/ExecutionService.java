@@ -114,6 +114,14 @@ public class ExecutionService {
         return ExecutionResponse.from(execution);
     }
 
+    @Transactional(readOnly = true)
+    public String findSourceById(Long id, String email) {
+        User owner = findOwner(email);
+        return executionRepository.findByIdAndOwner(id, owner)
+                .orElseThrow(ExecutionNotFoundException::new)
+                .getSourceCode();
+    }
+
     private Project resolveProject(Long projectId, User owner) {
         if (projectId == null) {
             return null;

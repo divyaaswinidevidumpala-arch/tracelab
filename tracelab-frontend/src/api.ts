@@ -40,6 +40,11 @@ export type Execution = {
   projectId: number | null
 }
 
+export type ExecutionSource = {
+  id: number
+  sourceCode: string
+}
+
 export type TraceEvent = {
   id: number
   executionId: number
@@ -116,6 +121,9 @@ export const executionApi = {
   },
   getById(id: number) {
     return api.get<Execution>(`/api/executions/${id}`)
+  },
+  getSource(id: number) {
+    return api.get<ExecutionSource>(`/api/executions/${id}/source`)
   },
   getTraceEvents(id: number) {
     return api.get<TraceEvent[]>(`/api/executions/${id}/trace-events`)

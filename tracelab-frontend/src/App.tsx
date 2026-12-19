@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import Editor, { type Monaco } from '@monaco-editor/react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import Editor from '@monaco-editor/react'
 import type { editor as MonacoEditor } from 'monaco-editor'
 import {
   Archive,
@@ -31,6 +31,7 @@ import {
   type Project,
   type TraceEvent,
 } from './api'
+import { getCurrentSourceLine, getReplayState, parseStackFrame } from './replayState.mjs'
 import './App.css'
 
 const initialCode = `public class Main {
@@ -55,6 +56,16 @@ const historyRuns: Array<{
   status: string
 }> = []
 
+function formatExecutionTime(value: string) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return 'Unknown time'
+  const elapsedSeconds = Math.floor((Date.now() - date.getTime()) / 1000)
+  if (elapsedSeconds < 60) return 'Just now'
+  if (elapsedSeconds < 3600) return `${Math.floor(elapsedSeconds / 60)} min ago`
+  if (elapsedSeconds < 86400) return `${Math.floor(elapsedSeconds / 3600)} hr ago`
+  return date.toLocaleDateString()
+}
+
 type WorkspaceProps = {
   userEmail: string
   onLogout: () => void
@@ -62,7 +73,7 @@ type WorkspaceProps = {
 
 function Workspace({ userEmail, onLogout }: WorkspaceProps) {
   const [code, setCode] = useState(initialCode)
-  const [step, setStep] = useState(5)
+  const [step, setStep] = useState(0)
   const [isRunning, setIsRunning] = useState(false)
   const [status, setStatus] = useState('Ready')
   const [consoleOpen, setConsoleOpen] = useState(true)
@@ -78,41 +89,18 @@ function Workspace({ userEmail, onLogout }: WorkspaceProps) {
   const [editingProjectId, setEditingProjectId] = useState<number | null>(null)
   const [projectError, setProjectError] = useState('')
   const [projectLoading, setProjectLoading] = useState(true)
+  const [editorReady, setEditorReady] = useState(false)
   const editorRef = useRef<MonacoEditor.IStandaloneCodeEditor | null>(null)
   const decorationsRef = useRef<MonacoEditor.IEditorDecorationsCollection | null>(null)
+  const replayRequestId = useRef(0)
 
   const currentTraceEvent = traceEvents[step]
+  const currentSourceLine = getCurrentSourceLine(traceEvents, step)
   const currentStep = {
-    line: currentTraceEvent?.lineNumber ?? 1,
     event: currentTraceEvent?.eventType.replaceAll('_', ' ').toLowerCase() ?? 'No trace available',
   }
 
-  useEffect(() => {
-    if (!editorRef.current || traceEvents.length === 0) return
-    decorationsRef.current?.clear()
-    decorationsRef.current = editorRef.current.createDecorationsCollection([
-      {
-        range: {
-          startLineNumber: currentStep.line,
-          startColumn: 1,
-          endLineNumber: currentStep.line,
-          endColumn: 1,
-        },
-        options: {
-          isWholeLine: true,
-          className: 'trace-current-line',
-          glyphMarginClassName: 'trace-current-glyph',
-        },
-      },
-    ])
-  }, [step, currentStep.line])
-
-  useEffect(() => {
-    void loadProjects()
-    void loadExecutions()
-  }, [])
-
-  async function loadExecutions() {
+  const loadExecutions = useCallback(async () => {
     try {
       const response = await executionApi.getAll()
       setHistory(response.data.map((execution) => ({
@@ -125,69 +113,9 @@ function Workspace({ userEmail, onLogout }: WorkspaceProps) {
     } catch {
       setProjectError('Unable to load execution history.')
     }
-  }
+  }, [])
 
-  function formatExecutionTime(value: string) {
-    const date = new Date(value)
-    if (Number.isNaN(date.getTime())) return 'Unknown time'
-    const elapsedSeconds = Math.floor((Date.now() - date.getTime()) / 1000)
-    if (elapsedSeconds < 60) return 'Just now'
-    if (elapsedSeconds < 3600) return `${Math.floor(elapsedSeconds / 60)} min ago`
-    if (elapsedSeconds < 86400) return `${Math.floor(elapsedSeconds / 3600)} hr ago`
-    return date.toLocaleDateString()
-  }
-
-  function parseTraceJson<T>(value: string | null, fallback: T): T {
-    if (!value) return fallback
-    try {
-      return JSON.parse(value) as T
-    } catch {
-      return fallback
-    }
-  }
-
-  function getReplayState() {
-    let variables: Record<string, string> = {}
-    let stack: string[] = []
-    for (let index = 0; index <= step && index < traceEvents.length; index += 1) {
-      const event = traceEvents[index]
-      variables = parseTraceJson(event.variablesJson, variables)
-      stack = parseTraceJson(event.callStackJson, stack)
-    }
-    return { variables, stack }
-  }
-
-  const replayState = getReplayState()
-
-  useEffect(() => {
-    if (!isPlaying || traceEvents.length === 0) return
-    if (step >= traceEvents.length - 1) {
-      setIsPlaying(false)
-      return
-    }
-    const timer = window.setTimeout(() => {
-      setStep((value) => Math.min(value + 1, traceEvents.length - 1))
-    }, 500)
-    return () => window.clearTimeout(timer)
-  }, [isPlaying, step, traceEvents.length])
-
-  async function loadReplay(executionId: number) {
-    setIsPlaying(false)
-    setStep(0)
-    try {
-      const response = await executionApi.getTraceEvents(executionId)
-      setTraceEvents(response.data)
-      setStep(0)
-      setStatus('Paused')
-    } catch {
-      setTraceEvents([])
-      setProjectError('Unable to load replay trace.')
-    }
-  }
-
-  async function loadProjects() {
-    setProjectLoading(true)
-    setProjectError('')
+  const loadProjects = useCallback(async () => {
     try {
       const response = await projectApi.getAll()
       setProjects(response.data)
@@ -195,6 +123,81 @@ function Workspace({ userEmail, onLogout }: WorkspaceProps) {
       setProjectError('Unable to load projects.')
     } finally {
       setProjectLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!editorRef.current || !editorReady) return
+    decorationsRef.current?.clear()
+    if (currentSourceLine === null) return
+    decorationsRef.current = editorRef.current.createDecorationsCollection([
+      {
+        range: {
+          startLineNumber: currentSourceLine,
+          startColumn: 1,
+          endLineNumber: currentSourceLine,
+          endColumn: 1,
+        },
+        options: {
+          isWholeLine: true,
+          className: 'trace-current-line',
+          glyphMarginClassName: 'trace-current-glyph',
+        },
+      },
+    ])
+  }, [currentSourceLine, editorReady])
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- updates follow the async API response
+    void loadProjects()
+    void loadExecutions()
+  }, [loadExecutions, loadProjects])
+
+  const replayState = getReplayState(traceEvents, step)
+
+  useEffect(() => {
+    if (!isPlaying || traceEvents.length === 0) return
+    if (step >= traceEvents.length - 1) return
+    const timer = window.setTimeout(() => {
+      const nextStep = Math.min(step + 1, traceEvents.length - 1)
+      setStep(nextStep)
+      if (nextStep === traceEvents.length - 1) setIsPlaying(false)
+    }, 500)
+    return () => window.clearTimeout(timer)
+  }, [isPlaying, step, traceEvents.length])
+
+  async function loadReplay(executionId: number) {
+    const requestId = replayRequestId.current + 1
+    replayRequestId.current = requestId
+    setIsPlaying(false)
+    setStep(0)
+    setTraceEvents([])
+    setOutput([])
+    setStatus('Loading replay')
+    try {
+      const [executionResponse, sourceResponse, traceResponse] = await Promise.all([
+        executionApi.getById(executionId),
+        executionApi.getSource(executionId),
+        executionApi.getTraceEvents(executionId),
+      ])
+      if (requestId !== replayRequestId.current) return
+      const execution = executionResponse.data
+      setCode(sourceResponse.data.sourceCode)
+      const stdoutLines = execution.stdout.split(/\r?\n/).filter((line) => line.length > 0)
+      const stderrLines = execution.stderr.split(/\r?\n/).filter((line) => line.length > 0)
+      setOutput(stdoutLines.length
+        ? stdoutLines
+        : stderrLines.length
+          ? stderrLines
+          : ['Program completed with no output.'])
+      setTraceEvents(traceResponse.data)
+      setStep(0)
+      setStatus(execution.status === 'SUCCESS' ? 'Success' : 'Error')
+    } catch {
+      if (requestId !== replayRequestId.current) return
+      setTraceEvents([])
+      setStatus('Error')
+      setOutput(['Unable to load this execution replay.'])
     }
   }
 
@@ -253,14 +256,18 @@ function Workspace({ userEmail, onLogout }: WorkspaceProps) {
     }
   }
 
-  function handleEditorDidMount(editor: MonacoEditor.IStandaloneCodeEditor, _monaco: Monaco) {
+  function handleEditorDidMount(editor: MonacoEditor.IStandaloneCodeEditor) {
     editorRef.current = editor
+    setEditorReady(true)
   }
 
   async function runCode() {
+    replayRequestId.current += 1
     setIsRunning(true)
     setStatus('Running')
     setStep(0)
+    setTraceEvents([])
+    setIsPlaying(false)
     setOutput([])
     setConsoleOpen(true)
     try {
@@ -305,8 +312,22 @@ function Workspace({ userEmail, onLogout }: WorkspaceProps) {
     setStatus('Paused')
   }
 
-  const stepNext = () => setStep((value) => Math.min(value + 1, traceEvents.length - 1))
-  const stepBack = () => setStep((value) => Math.max(value - 1, 0))
+  const stepNext = () => {
+    setIsPlaying(false)
+    setStep((value) => Math.min(value + 1, traceEvents.length - 1))
+  }
+  const stepBack = () => {
+    setIsPlaying(false)
+    setStep((value) => Math.max(value - 1, 0))
+  }
+  const toggleReplay = () => {
+    if (isPlaying) {
+      setIsPlaying(false)
+    } else {
+      if (step >= traceEvents.length - 1) setStep(0)
+      setIsPlaying(true)
+    }
+  }
 
   return (
     <main className="app-shell">
@@ -351,7 +372,7 @@ function Workspace({ userEmail, onLogout }: WorkspaceProps) {
               <span>Run history</span>
               <Clock3 size={14} />
             </div>
-            {history.slice(0, 4).map((run) => (
+            {history.map((run) => (
               <button className="history-row" key={run.id} onClick={() => void loadReplay(run.executionId)}>
                 <div className={`run-status ${run.status.toLowerCase()}`}>
                   {run.status === 'Success' ? <Circle size={8} fill="currentColor" /> : <Circle size={8} />}
@@ -442,8 +463,8 @@ function Workspace({ userEmail, onLogout }: WorkspaceProps) {
             <button
               className="pause-button"
               aria-label={isPlaying ? 'Pause replay' : 'Play replay'}
-              onClick={() => setIsPlaying((value) => !value)}
-              disabled={traceEvents.length === 0}
+              onClick={toggleReplay}
+              disabled={traceEvents.length < 2}
             >
               {isPlaying ? <Pause size={15} fill="currentColor" /> : <Play size={15} fill="currentColor" />}
             </button>
@@ -467,7 +488,7 @@ function Workspace({ userEmail, onLogout }: WorkspaceProps) {
               style={{ '--progress': `${traceEvents.length > 1 ? (step / (traceEvents.length - 1)) * 100 : 0}%` } as React.CSSProperties}
             />
             <div className="timeline-meta">
-              <span>Line {currentStep.line}</span>
+              <span>Line {currentSourceLine ?? '—'}</span>
               <strong>{currentStep.event}</strong>
             </div>
           </div>
@@ -492,9 +513,14 @@ function Workspace({ userEmail, onLogout }: WorkspaceProps) {
           ) : (
             <div className="stack">
               {replayState.stack.length ? replayState.stack.map((frame, index) => (
-                <div className="stack-row" key={frame}>
+                <div className="stack-row" key={`${frame}-${index}`}>
                   <span>{index}</span>
-                  <div><strong>{frame}</strong><small>Main.java:{currentStep.line}</small></div>
+                  <div>
+                    <strong>{parseStackFrame(frame).methodName}</strong>
+                    <small>
+                      Main.java:{parseStackFrame(frame).lineNumber ?? '—'}
+                    </small>
+                  </div>
                 </div>
               )) : <div className="empty-state">No frames on stack</div>}
             </div>
@@ -502,7 +528,7 @@ function Workspace({ userEmail, onLogout }: WorkspaceProps) {
 
           <div className="trace-location">
             <span>Source location</span>
-            <strong>Main.java:{currentStep.line}</strong>
+            <strong>Main.java:{currentSourceLine ?? '—'}</strong>
           </div>
         </aside>
       </div>

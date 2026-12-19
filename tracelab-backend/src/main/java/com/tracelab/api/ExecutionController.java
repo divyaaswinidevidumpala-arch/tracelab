@@ -4,6 +4,7 @@ import java.util.List;
 
 import com.tracelab.execution.ExecutionRequest;
 import com.tracelab.execution.ExecutionResponse;
+import com.tracelab.execution.ExecutionSourceResponse;
 import com.tracelab.execution.ExecutionService;
 import com.tracelab.trace.TraceEventResponse;
 import com.tracelab.trace.TraceEventService;
@@ -52,6 +53,17 @@ public class ExecutionController {
             Authentication authentication
     ) {
         return executionService.findById(id, authentication.getName());
+    }
+
+    @GetMapping("/{id}/source")
+    public ExecutionSourceResponse getSource(
+            @PathVariable Long id,
+            Authentication authentication
+    ) {
+        return new ExecutionSourceResponse(
+                id,
+                executionService.findSourceById(id, authentication.getName())
+        );
     }
 
     @GetMapping("/{id}/trace-events")

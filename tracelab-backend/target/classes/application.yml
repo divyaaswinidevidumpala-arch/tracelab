@@ -1,0 +1,8 @@
+spring:
+  application:
+    name: tracelab-backend
+  profiles:
+    default: dev
+
+server:
+  port: 8080

@@ -59,7 +59,7 @@ class ExecutionControllerTest {
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"sourceCode":"public class Main { public static void main(String[] args) { System.out.println(\\\"TraceLab output\\\"); } }"}
+                                {"sourceCode":"public class Main {\\n  public static void main(String[] args) {\\n    int total = 15;\\n    System.out.println(\\\"TraceLab output \\\" + total);\\n  }\\n}"}
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("SUCCESS"))
@@ -80,6 +80,12 @@ class ExecutionControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("SUCCESS"));
 
+        mockMvc.perform(get("/api/executions/" + executionId + "/source")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(executionId))
+                .andExpect(jsonPath("$.sourceCode").value(containsString("TraceLab output")));
+
         mockMvc.perform(get("/api/executions/" + executionId + "/trace-events")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
@@ -89,9 +95,13 @@ class ExecutionControllerTest {
                 .andExpect(jsonPath("$[*].eventType")
                         .value(org.hamcrest.Matchers.hasItem("LINE_EXECUTED")))
                 .andExpect(jsonPath("$[?(@.eventType=='LINE_EXECUTED')].variablesJson")
-                        .isNotEmpty())
+                        .value(org.hamcrest.Matchers.hasItem(
+                                containsString("\"total\":\"15\"")
+                        )))
                 .andExpect(jsonPath("$[?(@.eventType=='LINE_EXECUTED')].callStackJson")
-                        .isNotEmpty());
+                        .value(org.hamcrest.Matchers.hasItem(
+                                containsString("main@4")
+                        )));
     }
 
     @Test
@@ -137,6 +147,10 @@ class ExecutionControllerTest {
                 .get("id").longValue();
 
         mockMvc.perform(get("/api/executions/" + executionId)
+                        .header("Authorization", "Bearer " + otherToken))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(get("/api/executions/" + executionId + "/source")
                         .header("Authorization", "Bearer " + otherToken))
                 .andExpect(status().isNotFound());
     }

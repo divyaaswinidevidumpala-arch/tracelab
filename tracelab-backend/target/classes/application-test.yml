@@ -1,0 +1,17 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:tracelab-test;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    open-in-view: false
+
+tracelab:
+  jwt:
+    secret: TraceLab-test-signing-key-not-for-production-0123456789
+    expiration-ms: 3600000
+  cors:
+    allowed-origins: http://localhost:5173
