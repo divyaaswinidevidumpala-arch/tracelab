@@ -6,3 +6,9 @@ spring:
 
 server:
   port: 8080
+
+tracelab:
+  execution:
+    worker:
+      docker-command: ${TRACELAB_DOCKER_COMMAND:docker}
+      image: ${TRACELAB_EXECUTION_WORKER_IMAGE:tracelab-java-worker:dev}

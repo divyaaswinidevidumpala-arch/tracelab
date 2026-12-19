@@ -24,3 +24,31 @@ origins.
 
 The `/api/health` endpoint remains public. Other API routes require the token in
 an `Authorization: Bearer <token>` header.
+
+## Isolated Java execution workers
+
+Java source is compiled and traced in a disposable Linux OCI container. The API
+requires access to a trusted Docker-compatible engine and a prebuilt worker
+image; it fails closed with `EXECUTION_ERROR` if either is unavailable. Build
+the image from the backend directory before starting the API:
+
+```powershell
+docker build -f Dockerfile.execution-worker -t tracelab-java-worker:dev .
+```
+
+Set `TRACELAB_DOCKER_COMMAND` if the Docker CLI is not named `docker`, and
+`TRACELAB_EXECUTION_WORKER_IMAGE` to select a separately pinned worker image.
+The API launches workers with no network, no host mounts or published ports,
+read-only root filesystem, a non-root UID, dropped capabilities, the default
+seccomp profile, no-new-privileges, and fixed CPU, memory, process, file-size,
+and wall-time limits. Each container is removed after completion or timeout.
+JDI runs inside the same isolated container as the compiled program and emits
+the trace snapshots consumed by the existing execution history and replay APIs.
+
+The API process must be able to control the container engine. Treat that
+permission as host-administrator access: do not expose the API or its engine
+socket publicly. Before production exposure, run the opt-in worker isolation
+integration tests with a dedicated Linux Docker engine and review/pin both
+container base images. Enable those tests with
+`mvn -Dtracelab.worker.integration-tests=true test`; the worker image above
+must already be built.

@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tracelab.TestExecutionWorkerConfiguration;
 import com.tracelab.execution.Execution;
 import com.tracelab.execution.ExecutionRepository;
 import com.tracelab.execution.ExecutionStatus;
@@ -22,12 +23,14 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@Import(TestExecutionWorkerConfiguration.class)
 class TraceEventControllerTest {
     @Autowired
     private MockMvc mockMvc;
