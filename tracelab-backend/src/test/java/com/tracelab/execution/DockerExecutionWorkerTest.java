@@ -29,10 +29,11 @@ class DockerExecutionWorkerTest {
         assertTrue(command.contains("--user=10001:10001"));
         assertTrue(command.contains("--cap-drop=ALL"));
         assertTrue(command.contains("--security-opt=no-new-privileges:true"));
-        assertTrue(command.contains("--security-opt=seccomp=default"));
+        assertFalse(command.stream().anyMatch(option ->
+                option.startsWith("--security-opt=seccomp=")));
         assertTrue(command.contains("nofile=64:64"));
         assertTrue(command.contains("fsize=16777216:16777216"));
-        assertTrue(command.contains("cpu=15:15"));
+        assertTrue(command.contains("cpu=30:30"));
         assertFalse(command.contains("--privileged"));
         assertFalse(command.contains("--volume"));
         assertFalse(command.contains("-v"));

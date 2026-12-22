@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
@@ -174,10 +175,18 @@ public final class ExecutionWorkerMain {
             JdiTraceCollector collector = new JdiTraceCollector(qualifiedClassName, debugPort);
             if (collector.collect()) {
                 stopProcess(program);
+                String stdout;
+                String timeoutMessage = "Execution exceeded " + PROGRAM_TIMEOUT_SECONDS + " seconds";
+                try {
+                    stdout = stdoutFuture.join();
+                } catch (CompletionException exception) {
+                    stdout = "";
+                    timeoutMessage += "; " + errorMessage(exception);
+                }
                 return new WorkerExecutionResponse(
                         ExecutionStatus.TIMED_OUT,
-                        stdoutFuture.join(),
-                        "Execution exceeded " + PROGRAM_TIMEOUT_SECONDS + " seconds",
+                        stdout,
+                        timeoutMessage,
                         null,
                         collector.events()
                 );

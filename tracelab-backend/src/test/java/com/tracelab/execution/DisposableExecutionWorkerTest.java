@@ -2,7 +2,6 @@ package com.tracelab.execution;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.net.InetSocketAddress;
 import java.net.Socket;
@@ -48,10 +47,12 @@ class DisposableExecutionWorkerTest {
 
     @Test
     void blocksNetworkAndHostFilesystemAccess() throws Exception {
-        assumeTrue(System.getProperty("os.name").toLowerCase().contains("linux"));
         Path hostSecret = Files.createTempFile("tracelab-host-secret-", ".txt");
         Files.writeString(hostSecret, "host-secret");
         try {
+            String hostSecretPath = hostSecret.toString()
+                    .replace("\\", "\\\\")
+                    .replace("\"", "\\\"");
             String source = """
                     import java.net.InetSocketAddress;
                     import java.net.Socket;
@@ -79,7 +80,7 @@ class DisposableExecutionWorkerTest {
                             }
                         }
                     }
-                    """.formatted(hostSecret);
+                    """.formatted(hostSecretPath);
 
             WorkerExecutionResponse response = worker.execute(source);
 
@@ -154,6 +155,6 @@ class DisposableExecutionWorkerTest {
                 }
                 """);
 
-        assertEquals(ExecutionStatus.TIMED_OUT, response.status());
+        assertEquals(ExecutionStatus.TIMED_OUT, response.status(), response.toString());
     }
 }
