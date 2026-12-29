@@ -8,6 +8,14 @@ root with `docker compose up -d postgres`, then run the backend with
 
 The local database defaults match `docker-compose.yml`. Override them with
 `TRACELAB_DB_URL`, `TRACELAB_DB_USERNAME`, and `TRACELAB_DB_PASSWORD` as needed.
+Flyway is disabled by default for application instances. To run migrations
+against the local development database, explicitly set
+`TRACELAB_FLYWAY_ENABLED=true` for that run; Hibernate validates the resulting
+schema. A non-empty database without Flyway history is not automatically
+baselined; compare its schema and explicitly baseline it only after confirming
+it matches V1. See
+[docs/database-migrations.md](docs/database-migrations.md) for the adoption,
+backup, verification, and rollback procedures.
 The development profile contains a local-only JWT signing secret; set
 `TRACELAB_JWT_SECRET` to a secret of at least 32 bytes outside local development.
 `TRACELAB_JWT_EXPIRATION_MS` sets token lifetime in milliseconds, and
@@ -50,5 +58,5 @@ permission as host-administrator access: do not expose the API or its engine
 socket publicly. Before production exposure, run the opt-in worker isolation
 integration tests with a dedicated Linux Docker engine and review/pin both
 container base images. Enable those tests with
-`mvn -Dtracelab.worker.integration-tests=true test`; the worker image above
+`mvn "-Dtracelab.worker.integration-tests=true" test`; the worker image above
 must already be built.

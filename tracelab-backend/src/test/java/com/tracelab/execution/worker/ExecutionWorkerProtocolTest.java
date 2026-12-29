@@ -7,14 +7,14 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.tracelab.execution.ExecutionStatus;
 import com.tracelab.execution.WorkerExecutionRequest;
 import com.tracelab.execution.WorkerExecutionResponse;
 import org.junit.jupiter.api.Test;
 
 class ExecutionWorkerProtocolTest {
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final JsonMapper objectMapper = JsonMapper.builder().build();
 
     @Test
     void acceptsSourceAndReturnsExecutionAndJdiEventsAsJson() throws Exception {

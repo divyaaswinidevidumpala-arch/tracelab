@@ -10,7 +10,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -21,12 +21,12 @@ public class DockerExecutionWorker implements ExecutionWorker {
     private static final int MAX_DIAGNOSTIC_BYTES = 64 * 1024;
     private static final Semaphore WORKER_SLOTS = new Semaphore(2);
 
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
     private final String dockerCommand;
     private final String workerImage;
 
     public DockerExecutionWorker(
-            ObjectMapper objectMapper,
+            JsonMapper objectMapper,
             @Value("${tracelab.execution.worker.docker-command:docker}") String dockerCommand,
             @Value("${tracelab.execution.worker.image:tracelab-java-worker:dev}") String workerImage
     ) {

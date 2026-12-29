@@ -6,9 +6,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import com.tracelab.TestExecutionWorkerConfiguration;
 import com.tracelab.project.ProjectRepository;
 import com.tracelab.execution.ExecutionRepository;
@@ -17,8 +19,8 @@ import com.tracelab.user.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.context.annotation.Import;
@@ -34,7 +36,7 @@ class ProjectControllerTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private ObjectMapper objectMapper;
+    private JsonMapper objectMapper;
 
     @Autowired
     private ProjectRepository projectRepository;
@@ -133,6 +135,28 @@ class ProjectControllerTest {
         mockMvc.perform(delete("/api/projects/" + projectId)
                         .header("Authorization", "Bearer " + otherToken))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void rejectsAnonymousProjectDeleteWithoutChangingDatabaseRecords() throws Exception {
+        String ownerToken = registerAndGetToken("owner@example.com");
+        MvcResult createResult = mockMvc.perform(post("/api/projects")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Protected Project","description":"Must remain"}
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long projectId = objectMapper.readTree(createResult.getResponse().getContentAsString())
+                .get("id").longValue();
+        long projectsBeforeDelete = projectRepository.count();
+
+        mockMvc.perform(delete("/api/projects/" + projectId))
+                .andExpect(status().isUnauthorized());
+
+        assertEquals(projectsBeforeDelete, projectRepository.count());
+        assertTrue(projectRepository.findById(projectId).isPresent());
     }
 
     @Test

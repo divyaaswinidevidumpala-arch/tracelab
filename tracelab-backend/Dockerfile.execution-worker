@@ -6,6 +6,7 @@ COPY src ./src
 RUN mvn -B -DskipTests package \
     dependency:copy-dependencies \
     -DincludeScope=runtime \
+    -DincludeGroupIds=tools.jackson.core,com.fasterxml.jackson.core \
     -DincludeArtifactIds=jackson-databind,jackson-core,jackson-annotations \
     -DoutputDirectory=target/worker-dependencies
 
