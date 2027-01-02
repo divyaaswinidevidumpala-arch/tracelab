@@ -1,4 +1,4 @@
-FROM maven:3.9.11-eclipse-temurin-25 AS build
+FROM maven:3.10.3-amazoncorretto-25-al2023@sha256:1574cbcf9d0b03331061a93f4eb1d8530853db22ae02f9aae0d427da32713011 AS build
 
 WORKDIR /workspace
 COPY pom.xml .
@@ -10,7 +10,7 @@ RUN mvn -B -DskipTests package \
     -DincludeArtifactIds=jackson-databind,jackson-core,jackson-annotations \
     -DoutputDirectory=target/worker-dependencies
 
-FROM eclipse-temurin:25-jdk
+FROM eclipse-temurin:25-jdk-ubi10-minimal@sha256:3ec4522a3f731ea34a578b174d5f2d7e24afa95918de10998f1d45a5cf55a74a
 
 RUN mkdir -p /app/classes/com/tracelab/execution/worker \
     /app/classes/com/tracelab/execution \

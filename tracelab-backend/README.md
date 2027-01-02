@@ -41,8 +41,17 @@ image; it fails closed with `EXECUTION_ERROR` if either is unavailable. Build
 the image from the backend directory before starting the API:
 
 ```powershell
-docker build -f Dockerfile.execution-worker -t tracelab-java-worker:dev .
+docker buildx build --platform linux/amd64 --load -f Dockerfile.execution-worker -t tracelab-java-worker:dev .
 ```
+
+Both worker base images are pinned by digest in `Dockerfile.execution-worker`.
+The runtime JDK includes `jdk.compiler` and `jdk.jdi`, which the worker needs.
+The 2027-01-01 local scan of the selected builder, runtime base, and final
+candidate reported zero vulnerabilities; the local candidate was built from a
+dirty worktree and is not signed, published, or production-ready. See
+[worker image release](docs/worker-image-release.md) for the protected clean
+commit build, SBOM/provenance verification, Cosign requirements, and remaining
+release gates.
 
 Set `TRACELAB_DOCKER_COMMAND` if the Docker CLI is not named `docker`, and
 `TRACELAB_EXECUTION_WORKER_IMAGE` to select a separately pinned worker image.
@@ -55,8 +64,9 @@ the trace snapshots consumed by the existing execution history and replay APIs.
 
 The API process must be able to control the container engine. Treat that
 permission as host-administrator access: do not expose the API or its engine
-socket publicly. Before production exposure, run the opt-in worker isolation
-integration tests with a dedicated Linux Docker engine and review/pin both
-container base images. Enable those tests with
-`mvn "-Dtracelab.worker.integration-tests=true" test`; the worker image above
-must already be built.
+socket publicly. Run the opt-in worker isolation integration tests with a
+dedicated Linux Docker engine for the approved release build. Enable the tests
+with
+`mvn "-Dtracelab.worker.integration-tests=true" test`; the worker image must
+already be built. Do not deploy the local `:dev` tag; production must use a
+reviewed, verified registry image by immutable digest after release approval.
