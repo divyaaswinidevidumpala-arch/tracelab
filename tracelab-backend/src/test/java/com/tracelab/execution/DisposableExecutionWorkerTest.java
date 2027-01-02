@@ -8,7 +8,7 @@ import java.net.Socket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
@@ -18,7 +18,7 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 )
 class DisposableExecutionWorkerTest {
     private final DockerExecutionWorker worker = new DockerExecutionWorker(
-            new ObjectMapper(),
+            JsonMapper.builder().build(),
             System.getenv().getOrDefault("TRACELAB_DOCKER_COMMAND", "docker"),
             System.getenv().getOrDefault(
                     "TRACELAB_EXECUTION_WORKER_IMAGE",

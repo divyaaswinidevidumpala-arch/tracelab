@@ -3,6 +3,17 @@ spring:
     name: tracelab-backend
   profiles:
     default: dev
+  flyway:
+    enabled: ${TRACELAB_FLYWAY_ENABLED:false}
+    locations: classpath:db/migration
+    url: ${TRACELAB_MIGRATION_DB_URL:${spring.datasource.url}}
+    user: ${TRACELAB_MIGRATION_DB_USERNAME:${spring.datasource.username}}
+    password: ${TRACELAB_MIGRATION_DB_PASSWORD:${spring.datasource.password}}
+    baseline-on-migrate: false
+    validate-on-migrate: true
+  jpa:
+    hibernate:
+      ddl-auto: validate
 
 server:
   port: 8080

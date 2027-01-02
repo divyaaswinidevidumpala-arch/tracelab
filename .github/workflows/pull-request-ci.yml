@@ -1,0 +1,354 @@
+name: Pull request CI
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-24.04
+    env:
+      MAVEN_VERSION: 3.9.15
+    defaults:
+      run:
+        working-directory: tracelab-backend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25.0.3
+          cache: maven
+          cache-dependency-path: tracelab-backend/pom.xml
+
+      - name: Install pinned Maven
+        shell: bash
+        run: |
+          archive="apache-maven-${MAVEN_VERSION}-bin.tar.gz"
+          url="https://archive.apache.org/dist/maven/maven-3/${MAVEN_VERSION}/binaries/${archive}"
+          curl --fail --location --silent --show-error --output "${RUNNER_TEMP}/${archive}" "${url}"
+          curl --fail --location --silent --show-error --output "${RUNNER_TEMP}/${archive}.sha512" "${url}.sha512"
+          expected="$(awk '{print $1}' "${RUNNER_TEMP}/${archive}.sha512")"
+          printf '%s  %s\n' "${expected}" "${RUNNER_TEMP}/${archive}" | sha512sum --check
+          tar -xzf "${RUNNER_TEMP}/${archive}" -C "${RUNNER_TEMP}"
+          echo "${RUNNER_TEMP}/apache-maven-${MAVEN_VERSION}/bin" >> "${GITHUB_PATH}"
+
+      - name: Run backend unit and API tests
+        run: mvn --batch-mode --no-transfer-progress test
+
+      - name: Upload backend test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-reports
+          path: tracelab-backend/target/surefire-reports/
+          if-no-files-found: ignore
+
+  postgres-integration:
+    name: PostgreSQL and Flyway integration
+    runs-on: ubuntu-24.04
+    env:
+      MAVEN_VERSION: 3.9.15
+    defaults:
+      run:
+        working-directory: tracelab-backend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25.0.3
+          cache: maven
+          cache-dependency-path: tracelab-backend/pom.xml
+
+      - name: Install pinned Maven
+        shell: bash
+        run: |
+          archive="apache-maven-${MAVEN_VERSION}-bin.tar.gz"
+          url="https://archive.apache.org/dist/maven/maven-3/${MAVEN_VERSION}/binaries/${archive}"
+          curl --fail --location --silent --show-error --output "${RUNNER_TEMP}/${archive}" "${url}"
+          curl --fail --location --silent --show-error --output "${RUNNER_TEMP}/${archive}.sha512" "${url}.sha512"
+          expected="$(awk '{print $1}' "${RUNNER_TEMP}/${archive}.sha512")"
+          printf '%s  %s\n' "${expected}" "${RUNNER_TEMP}/${archive}" | sha512sum --check
+          tar -xzf "${RUNNER_TEMP}/${archive}" -C "${RUNNER_TEMP}"
+          echo "${RUNNER_TEMP}/apache-maven-${MAVEN_VERSION}/bin" >> "${GITHUB_PATH}"
+
+      - name: Run PostgreSQL and Flyway integration tests
+        run: mvn --batch-mode --no-transfer-progress -Dtracelab.postgres.integration-tests=true -Dtest=PostgresExecutionLobIntegrationTest test
+
+      - name: Upload PostgreSQL test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: postgres-integration-test-reports
+          path: tracelab-backend/target/surefire-reports/
+          if-no-files-found: ignore
+
+      - name: Clean up leftover Testcontainers containers
+        if: always()
+        shell: bash
+        run: |
+          containers="$(docker ps --all --quiet --filter 'label=org.testcontainers=true')"
+          if [[ -n "${containers}" ]]; then
+            docker rm --force ${containers}
+          fi
+
+  worker-isolation:
+    name: Docker worker and JDI isolation
+    runs-on: ubuntu-24.04
+    env:
+      MAVEN_VERSION: 3.9.15
+      TRACELAB_EXECUTION_WORKER_IMAGE: tracelab-java-worker:ci
+    defaults:
+      run:
+        working-directory: tracelab-backend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25.0.3
+          cache: maven
+          cache-dependency-path: tracelab-backend/pom.xml
+
+      - name: Install pinned Maven
+        shell: bash
+        run: |
+          archive="apache-maven-${MAVEN_VERSION}-bin.tar.gz"
+          url="https://archive.apache.org/dist/maven/maven-3/${MAVEN_VERSION}/binaries/${archive}"
+          curl --fail --location --silent --show-error --output "${RUNNER_TEMP}/${archive}" "${url}"
+          curl --fail --location --silent --show-error --output "${RUNNER_TEMP}/${archive}.sha512" "${url}.sha512"
+          expected="$(awk '{print $1}' "${RUNNER_TEMP}/${archive}.sha512")"
+          printf '%s  %s\n' "${expected}" "${RUNNER_TEMP}/${archive}" | sha512sum --check
+          tar -xzf "${RUNNER_TEMP}/${archive}" -C "${RUNNER_TEMP}"
+          echo "${RUNNER_TEMP}/apache-maven-${MAVEN_VERSION}/bin" >> "${GITHUB_PATH}"
+
+      - name: Build execution worker image from this checkout
+        run: docker build --file Dockerfile.execution-worker --tag "${TRACELAB_EXECUTION_WORKER_IMAGE}" .
+
+      - name: Run Docker worker and JDI isolation tests
+        run: mvn --batch-mode --no-transfer-progress -Dtracelab.worker.integration-tests=true -Dtest=DisposableExecutionWorkerTest test
+
+      - name: Upload worker isolation test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: worker-isolation-test-reports
+          path: tracelab-backend/target/surefire-reports/
+          if-no-files-found: ignore
+
+      - name: Clean up leftover worker containers
+        if: always()
+        shell: bash
+        run: |
+          containers="$(docker ps --all --quiet --filter "ancestor=${TRACELAB_EXECUTION_WORKER_IMAGE}")"
+          if [[ -n "${containers}" ]]; then
+            docker rm --force ${containers}
+          fi
+
+  playwright-e2e:
+    name: Playwright end-to-end
+    runs-on: ubuntu-24.04
+    env:
+      MAVEN_VERSION: 3.9.15
+      TRACELAB_DB_URL: jdbc:postgresql://127.0.0.1:5432/tracelab_e2e
+      TRACELAB_DB_USERNAME: tracelab_e2e
+      TRACELAB_DB_PASSWORD: tracelab-e2e-only-password
+      TRACELAB_FLYWAY_ENABLED: "true"
+      TRACELAB_JWT_SECRET: TraceLab-e2e-only-signing-secret-with-at-least-32-bytes
+      TRACELAB_CORS_ALLOWED_ORIGINS: http://127.0.0.1:5173,http://localhost:5173
+      TRACELAB_EXECUTION_WORKER_IMAGE: tracelab-java-worker:e2e-${{ github.run_id }}-${{ github.run_attempt }}
+      VITE_API_BASE_URL: http://127.0.0.1:8080
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: tracelab_e2e
+          POSTGRES_USER: tracelab_e2e
+          POSTGRES_PASSWORD: tracelab-e2e-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tracelab_e2e -d tracelab_e2e"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: tracelab-backend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25.0.3
+          cache: maven
+          cache-dependency-path: tracelab-backend/pom.xml
+
+      - name: Install pinned Maven
+        shell: bash
+        run: |
+          archive="apache-maven-${MAVEN_VERSION}-bin.tar.gz"
+          url="https://archive.apache.org/dist/maven/maven-3/${MAVEN_VERSION}/binaries/${archive}"
+          curl --fail --location --silent --show-error --output "${RUNNER_TEMP}/${archive}" "${url}"
+          curl --fail --location --silent --show-error --output "${RUNNER_TEMP}/${archive}.sha512" "${url}.sha512"
+          expected="$(awk '{print $1}' "${RUNNER_TEMP}/${archive}.sha512")"
+          printf '%s  %s\n' "${expected}" "${RUNNER_TEMP}/${archive}" | sha512sum --check
+          tar -xzf "${RUNNER_TEMP}/${archive}" -C "${RUNNER_TEMP}"
+          echo "${RUNNER_TEMP}/apache-maven-${MAVEN_VERSION}/bin" >> "${GITHUB_PATH}"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.13.1
+          cache: npm
+          cache-dependency-path: tracelab-frontend/package-lock.json
+
+      - name: Install pinned npm
+        run: npm install --global npm@11.8.0
+        working-directory: tracelab-frontend
+
+      - name: Install frontend dependencies
+        run: npm ci
+        working-directory: tracelab-frontend
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+        working-directory: tracelab-frontend
+
+      - name: Build execution worker image from this checkout
+        run: docker build --file Dockerfile.execution-worker --tag "${TRACELAB_EXECUTION_WORKER_IMAGE}" .
+
+      - name: Start backend with Flyway on disposable PostgreSQL
+        shell: bash
+        run: |
+          setsid mvn --batch-mode --no-transfer-progress \
+            -Dspring-boot.run.profiles=dev spring-boot:run \
+            > "${RUNNER_TEMP}/tracelab-e2e-backend.log" 2>&1 < /dev/null &
+          echo "$!" > "${RUNNER_TEMP}/tracelab-e2e-backend.pid"
+
+      - name: Verify backend health
+        shell: bash
+        run: |
+          for attempt in {1..90}; do
+            health="$(curl --fail --silent http://127.0.0.1:8080/api/health 2>/dev/null || true)"
+            if [[ "${health}" == *'"status":"UP"'* ]]; then
+              printf '%s\n' "${health}"
+              exit 0
+            fi
+            sleep 2
+          done
+          tail -n 120 "${RUNNER_TEMP}/tracelab-e2e-backend.log"
+          exit 1
+
+      - name: Start frontend
+        shell: bash
+        working-directory: tracelab-frontend
+        run: |
+          setsid npm run dev -- --host 127.0.0.1 --port 5173 --strictPort \
+            > "${RUNNER_TEMP}/tracelab-e2e-frontend.log" 2>&1 < /dev/null &
+          echo "$!" > "${RUNNER_TEMP}/tracelab-e2e-frontend.pid"
+
+      - name: Verify frontend health
+        shell: bash
+        run: |
+          for attempt in {1..60}; do
+            if curl --fail --silent http://127.0.0.1:5173/ >/dev/null 2>&1; then
+              curl --fail --silent --show-error http://127.0.0.1:5173/
+              exit 0
+            fi
+            sleep 2
+          done
+          tail -n 120 "${RUNNER_TEMP}/tracelab-e2e-frontend.log"
+          exit 1
+
+      - name: Run Playwright E2E tests
+        run: npm run test:e2e
+        working-directory: tracelab-frontend
+
+      - name: Upload Playwright reports, traces, and screenshots on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-failure-artifacts
+          path: |
+            tracelab-frontend/test-results/
+            tracelab-frontend/playwright-report/
+          if-no-files-found: ignore
+
+      - name: Stop E2E processes and remove worker resources
+        if: always()
+        shell: bash
+        run: |
+          for pid_file in \
+            "${RUNNER_TEMP}/tracelab-e2e-backend.pid" \
+            "${RUNNER_TEMP}/tracelab-e2e-frontend.pid"; do
+            if [[ -f "${pid_file}" ]]; then
+              process_id="$(cat "${pid_file}")"
+              kill -- "-${process_id}" 2>/dev/null || true
+            fi
+          done
+          containers="$(docker ps --all --quiet --filter "ancestor=${TRACELAB_EXECUTION_WORKER_IMAGE}")"
+          if [[ -n "${containers}" ]]; then
+            docker rm --force ${containers}
+          fi
+          if docker image inspect "${TRACELAB_EXECUTION_WORKER_IMAGE}" >/dev/null 2>&1; then
+            docker image rm "${TRACELAB_EXECUTION_WORKER_IMAGE}"
+          fi
+
+  frontend:
+    name: Frontend checks
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: tracelab-frontend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.13.1
+          cache: npm
+          cache-dependency-path: tracelab-frontend/package-lock.json
+
+      - name: Install pinned npm
+        run: npm install --global npm@11.8.0
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run frontend unit tests
+        run: |
+          mkdir -p test-results
+          node --test --test-reporter=junit --test-reporter-destination=test-results/unit-tests.xml src/replayState.test.mjs
+
+      - name: Run frontend lint
+        run: npm run lint
+
+      - name: Build frontend for production
+        run: npm run build
+
+      - name: Upload frontend test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-test-reports
+          path: tracelab-frontend/test-results/
+          if-no-files-found: ignore

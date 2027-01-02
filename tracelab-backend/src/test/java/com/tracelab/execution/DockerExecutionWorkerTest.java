@@ -6,14 +6,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.Test;
 
 class DockerExecutionWorkerTest {
     @Test
     void startsWorkerWithNetworkFilesystemAndResourceIsolation() {
         DockerExecutionWorker worker = new DockerExecutionWorker(
-                new ObjectMapper(),
+                JsonMapper.builder().build(),
                 "docker",
                 "tracelab-java-worker:test"
         );
@@ -43,7 +43,7 @@ class DockerExecutionWorkerTest {
     @Test
     void reportsWorkerRuntimeFailureInsteadOfRunningSourceOnTheApiHost() {
         DockerExecutionWorker worker = new DockerExecutionWorker(
-                new ObjectMapper(),
+                JsonMapper.builder().build(),
                 "tracelab-missing-docker-command",
                 "tracelab-java-worker:test"
         );

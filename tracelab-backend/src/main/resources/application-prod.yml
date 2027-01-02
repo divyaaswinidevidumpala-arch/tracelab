@@ -1,0 +1,8 @@
+spring:
+  datasource:
+    url: ${TRACELAB_DB_URL}
+    username: ${TRACELAB_DB_USERNAME}
+    password: ${TRACELAB_DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    open-in-view: false
